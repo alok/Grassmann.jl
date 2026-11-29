@@ -814,3 +814,19 @@ source = "Grassmann.jl src/algebra.jl:486-512"
 notes = "n=e₁+e₂ in signature +- is a nonzero square-zero element; inv(n) returns non-finite coefficients"
 correct = "return none for a zero denominator in the partial multivector and half inverse"
 policy = "skip"
+
+[[defect]]
+id = "cubic-depression-erases-spacing"
+title = "Cubic depression snaps a small relative difference to zero and loses distinct translated roots"
+source = "Grassmann.jl src/composite.jl:1088,1112-1115,1187-1189"
+notes = "The translated cubic with roots 8191,8192,8193 returned three 8192s; a root-residual-only test misses the error"
+correct = "keep the nonzero depressed cubic coefficient, subtracting the scaled terms before division when finite"
+policy = "skip"
+
+[[defect]]
+id = "inverse-mixed-grade-scalar-shortcut"
+title = "Dense inverse classifies a mixed-grade reverse product as scalar by comparing norms"
+source = "Grassmann.jl src/algebra.jl:486-512"
+notes = "For 1+2^-14 e₁ in a positive-signature line the reported inverse leaves a vector residual larger than 1e-4"
+correct = "compare the off-scalar coefficients directly; use the general metric linear solver if needed"
+policy = "skip"

@@ -33,3 +33,29 @@ julia --startup-file=no --project=oracle oracle/probes/roots_and_null_inverse.jl
 
 The Julia probe intentionally checks for the old behavior. No changes were
 made to upstream.
+
+## Two failures that look like successful results
+
+* **Lost cubic multiplicity.** `(z−8192)((z−8192)²−1)` has roots 8191,
+  8192 and 8193. All three Julia APIs and the prior Lean port returned
+  8192 three times. Checking the residual of each reported root is
+  insufficient: 8192 really is a root. Reconstruct the polynomial instead:
+  the correct pairwise sum is 201326591; the bogus triple gives 201326592.
+  The old relative comparison erased the depressed cubic coefficient q.
+  The port now computes `(3*a₁−a₂²)/9` without snapping small differences
+  to zero. This is not a universal conditioning guarantee.
+* **Wrong successful inverse.** For `e₁²=1`, take `m=1+t e₁` with
+  `t=2⁻¹⁴`. Reversion fixes m, so its reverse product is
+  `1+t²+2t e₁`. Comparing the whole coefficient norm to its scalar part
+  hides a first-order off-scalar coefficient behind a second-order
+  change in the norm. Both implementations used the scalar shortcut:
+  `m * inv(m)` had vector coefficient 0.00012207031204525265. The
+  optional grade-based solver now compares the off-scalar norm directly and
+  rejects this unsupported shortcut. The existing `invMetricLinear?`
+  still finds a two-sided inverse; algebraically it is
+  `(1−t e₁)/(1−t²)`.
+
+The Lean regression file checks all three root APIs, a true translated
+triple as a control, and the mixed-grade inverse with both inverse APIs.
+The [Julia probe](../oracle/probes/shifted_cubic_and_mixed_inverse.jl)
+reproduces the old behavior.

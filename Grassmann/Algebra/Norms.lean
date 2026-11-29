@@ -84,6 +84,14 @@ instance [Div α] {G : Nat} : Inv (Single V G α) := ⟨Single.inv⟩
 
 end Single
 
+/-- Scalar part candidate for the inverse: compare the off-scalar
+coefficients themselves, not the difference of two almost equal norms. -/
+@[inline] def scalarInverseCandidate {n : Nat} [JNorm α] (v : Values α n) (a : α) : Bool :=
+  let scale := JNorm.norm a
+  let off := Float.sqrt (v.foldlIdx (fun sum i x =>
+    if i.val == 0 then sum else sum + JNorm.abs2 x) 0)
+  scale.isFinite && off.isFinite && off ≤ F64.rtoldefault * scale
+
 namespace Half
 
 /-- Julia `abs2(t) = (~t) ⟑ t` for a half: a spinor. -/
@@ -94,11 +102,11 @@ namespace Half
 def inv? [Div α] [JNorm α] (h : Half V p α) : Option (Half V p α) :=
   let rm := ~h
   let d := h.abs2
-  let fd := d.v.norm
   let d0 := getD d.v 0
-  if F64.isapprox (JNorm.norm d0) fd then
+  if scalarInverseCandidate d.v d0 then
     if Coeff.isZero d0 then none else some (rm / d0)
   else
+    let fd := d.v.norm
     (List.range (V.n + 1)).findSome? fun k =>
       if k == 0 || k % 2 == 1 then none else
       let dk := d.grade k
@@ -123,10 +131,10 @@ the selected denominator is zero or Julia rejects the grade. -/
 def inv? [Div α] [JNorm α] (m : Multivector V α) : Option (Multivector V α) :=
   let rm := ~m
   let d := rm * m
-  let fd := d.v.norm
-  if F64.isapprox (JNorm.norm d.scalarValue) fd then
+  if scalarInverseCandidate d.v d.scalarValue then
     if Coeff.isZero d.scalarValue then none else some (rm / d.scalarValue)
   else
+    let fd := d.v.norm
     (List.range (V.n + 1)).findSome? fun k =>
       if k == 0 then none else
       let dk := d.grade k

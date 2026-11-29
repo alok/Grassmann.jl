@@ -118,7 +118,11 @@ def quadratic (a0 a1 : Float) : Spectrum 2 :=
 @[inline] def cubicQR (a0 a1 a2 : Float) : Float × Float × Float :=
   let a22 := a2 * a2
   let a23 := a2 / 3
-  (subzero (a1 / 3) (a22 / 9), a1 * a2 / 6 - a0 / 2 - a22 * a2 / 27, a23)
+  -- A relative near-equality here erases resolvable root spacing after translation.
+  -- Subtract before testing for zero; a small nonzero q is meaningful.
+  let qNum := 3 * a1 - a22
+  let q := if qNum.isFinite then qNum / 9 else a1 / 3 - a22 / 9
+  (zero! q, a1 * a2 / 6 - a0 / 2 - a22 * a2 / 27, a23)
 
 /-- Viète's angle `ϕ₁` and `2√(-q)` of the three-real-roots branch (`composite.jl:1129-1135`). -/
 @[inline] def viete (q r : Float) : Float × Float :=

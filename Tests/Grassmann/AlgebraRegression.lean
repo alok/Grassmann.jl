@@ -1,7 +1,7 @@
-import Grassmann.Composite.Dense
+import Grassmann.Composite.Metric
 import Grassmann.Forms.Roots
 
-open Grassmann DirectSum StaticVectors Grassmann.Forms
+open Grassmann DirectSum StaticVectors Grassmann.Forms Grassmann.Metric
 
 namespace GrassmannTests.AlgebraRegression
 
@@ -17,6 +17,11 @@ theorem noRightInverseOfSquareZero {A : Type} [Mul A] [OfNat A 0] [OfNat A 1]
     _ = n * (n * u) := congrArg (n * ·) rightInv.symm
     _ = (n * n) * u := (assoc n n u).symm
     _ = 0 := by rw [nn, zeroMul]
+
+/-- A triple copy of a true root does not reconstruct the original polynomial. -/
+theorem cubicVietaWitness :
+    (8191 : Int)*8192 + 8191*8193 + 8192*8193 = 201326591 ∧
+    3*(8192 : Int)^2 ≠ 201326591 := by decide
 
 private def values (a : Array Float) : Values Float a.size :=
   Values.ofFn fun i => a[i]
@@ -44,7 +49,34 @@ def checks : Array (Bool × String) := Id.run do
   let u : Multivector (S!"+-") Float := Multivector.ofList [0,0,2,0]
   let spinZeroDiv := (Multivector.ofList [1,0,0,1] : Multivector (S!"+-") Float).half false
   let spinUnit := (Multivector.ofList [0,0,0,2] : Multivector (S!"+-") Float).half false
+  let shifted := values #[-549755805696,201326591,-24576]
+  let shiftedTriple := values #[-549755813888,201326592,-24576]
+  let wanted : List Float := [8191,8192,8193]
+  let closeRoots := fun (v : Values Float 3) =>
+    (v.toList.zip wanted).all fun (x,y) => (x-y).abs < 1e-10
+  let generalShift := match Roots.monicroots? shifted with
+    | some (.real v) => closeRoots v
+    | _ => false
+  let complexShift := match Roots.monicrootscomplex? shifted with
+    | some v => closeRoots (v.map (·.re)) && v.toList.all (fun z => z.im.abs < 1e-10)
+    | _ => false
+  let m : Multivector (S!"+") Float := Multivector.ofList [1,0.00006103515625]
+  let m4 : Multivector (S!"++++") Float := Multivector.ofFn fun i =>
+    if i.val == 0 then 1 else if i.val == 15 then 0.00006103515625 else 0
+  let spinMixed := m4.half false
+  let unitResidual := fun (v : Multivector (S!"+") Float) =>
+    ((v.coeff 0)-1).abs < 1e-12 && (v.coeff 1).abs < 1e-12
+  let hasGoodSolve := match invMetricLinear? (Gram.ofSpace (S!"+")) m with
+    | none => false
+    | some v => unitResidual (m*v) && unitResidual (v*m)
   return #[
+    (generalShift, "translated cubic keeps three distinct roots (general)"),
+    (allReal shifted closeRoots, "translated cubic keeps three distinct roots (real)"),
+    (complexShift, "translated cubic keeps three distinct roots (complex)"),
+    (allReal shiftedTriple (fun v => v.toList == [8192,8192,8192]), "true shifted triple root"),
+    (m.inv?.isNone && m.invFast?.isNone, "dense shortcut refuses mixed-grade reverse product"),
+    (spinMixed.inv?.isNone && spinMixed.invFast?.isNone, "spinor shortcut refuses mixed-grade reverse product"),
+    (hasGoodSolve, "general solver still finds a two-sided inverse for the mixed element"),
     (realZero, "general z² has two real zero roots"),
     (allReal zeros (fun r => r.toList == [0,0]), "real z² has two zero roots"),
     (complexZero, "complex z² has two finite zero roots"),

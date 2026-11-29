@@ -131,7 +131,8 @@ As in `Multivector.inv?`, a zero denominator does not produce a successful inver
   let rm := ~m
   let d := rm * m
   let d0 := getD d.v 0
-  if F64.isapprox d0.abs (vnorm d.v) then
+  let off := Float.sqrt (sumSqFrom d.v.data 1 f0)
+  if d0.isFinite && off.isFinite && off ≤ F64.rtoldefault * d0.abs then
     if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
   else Multivector.inv? m
 
@@ -277,7 +278,8 @@ on the storage (see `Multivector.invFast?`); the grade-by-grade fallback through
   let rm := ~s
   let d := s.abs2
   let d0 := getD d.v 0
-  if F64.isapprox d0.abs (vnorm d.v) then
+  let off := Float.sqrt (sumSqFrom d.v.data 1 f0)
+  if d0.isFinite && off.isFinite && off ≤ F64.rtoldefault * d0.abs then
     if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
   else Half.inv? s
 
