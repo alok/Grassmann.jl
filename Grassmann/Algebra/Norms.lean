@@ -12,7 +12,8 @@ grassmann-products.md §4.13).
   and versors, unchecked as in Julia); for halves and multivectors Julia's
   algorithm (`src/algebra.jl:486-532`): with `d = (~m) ⟑ m`, return `~m / d₀` when
   `d` is (numerically) a scalar, `~m ⟑ inv(d_k)` when it is a single grade `k`, and
-  fail otherwise (`inv?` returns `none`; the `Inv` instance panics with Julia's
+  fail when the chosen denominator is zero or no grade qualifies (`inv?` returns
+  `none`; the `Inv` instance panics with Julia's
   message). The composite functions (`exp`, `log`, ...) are a later stage.
 
 Julia's graded `abs2`/contraction conjugate complex coefficients (`dot`); the
@@ -89,18 +90,19 @@ namespace Half
 @[inline] def abs2 (h : Half V p α) : Half V false α := ((~h) * h : Half V (p ^^ p) α).cast (by simp)
 
 /-- Julia `inv(m)` for a spinor or co-spinor (`src/algebra.jl:486-532`), or
-`none` where Julia throws `inv(m) is undefined`. -/
+`none` when the selected denominator is zero or Julia rejects the grade. -/
 def inv? [Div α] [JNorm α] (h : Half V p α) : Option (Half V p α) :=
   let rm := ~h
   let d := h.abs2
   let fd := d.v.norm
-  if F64.isapprox (JNorm.norm (getD d.v 0)) fd then
-    some (rm / getD d.v 0)
+  let d0 := getD d.v 0
+  if F64.isapprox (JNorm.norm d0) fd then
+    if Coeff.isZero d0 then none else some (rm / d0)
   else
     (List.range (V.n + 1)).findSome? fun k =>
       if k == 0 || k % 2 == 1 then none else
       let dk := d.grade k
-      if F64.isapprox dk.v.norm fd then
+      if F64.isapprox dk.v.norm fd && !Coeff.isZero (getD dk.abs2.v 0) then
         some ⟨Kernels.binProj .mul (halfLayout p) (.chain k) (halfLayout p) rm.v dk.inv.v⟩
       else none
 
@@ -117,18 +119,18 @@ namespace Multivector
 @[inline] def abs2 (m : Multivector V α) : Multivector V α := (~m) * m
 
 /-- Julia `inv(m)` for a multivector (`src/algebra.jl:486-532`), or `none` where
-Julia throws `inv(m) is undefined`. -/
+the selected denominator is zero or Julia rejects the grade. -/
 def inv? [Div α] [JNorm α] (m : Multivector V α) : Option (Multivector V α) :=
   let rm := ~m
   let d := rm * m
   let fd := d.v.norm
   if F64.isapprox (JNorm.norm d.scalarValue) fd then
-    some (rm / d.scalarValue)
+    if Coeff.isZero d.scalarValue then none else some (rm / d.scalarValue)
   else
     (List.range (V.n + 1)).findSome? fun k =>
       if k == 0 then none else
       let dk := d.grade k
-      if F64.isapprox dk.v.norm fd then
+      if F64.isapprox dk.v.norm fd && !Coeff.isZero (getD dk.abs2.v 0) then
         some ⟨Kernels.bin .mul .full (.chain k) .full rm.v dk.inv.v⟩
       else none
 

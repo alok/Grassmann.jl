@@ -790,3 +790,27 @@ source = "Grassmann.jl src/composite.jl:31-81, 458-570 (`while (norms[2]<norms[1
 notes = "found by Tests/Grassmann/Metric.lean: for random symmetric g, ‖b ⟑_g b‖/2 > ‖b‖ with ‖b‖ < 1 is common and gave ‖exp(a) exp(−a) − 1‖ ≈ 0.3; fixed in Grassmann/Composite/Metric.lean (scaling and squaring, Denman–Beavers sqrt, inverse scaling and squaring log). Ordinary mixed-signature counterexamples in Tests/Grassmann/ExpRegression.lean cover equal first two term norms and a strictly growing second term below one; dense multivector and spinor exp/expm1 now use scaled Taylor instead. Other composite functions still have their documented legacy loops"
 correct = "a Taylor sum that stops on negligible terms, after scaling the argument below ½"
 policy = "skip"
+
+[[defect]]
+id = "quadratic-double-zero"
+title = "Monic z² returns (zero, NaN) in the general, real and complex quadratic solvers"
+source = "Grassmann.jl src/composite.jl:1101-1110,1186,1219-1220"
+notes = "oracle/probes/roots_and_null_inverse.jl; registered Lean checks in Tests/Grassmann/AlgebraRegression.lean"
+correct = "factor z(z+a₁) directly when a₀ is exactly zero, retaining both roots"
+policy = "skip"
+
+[[defect]]
+id = "real-cubic-zero-radius"
+title = "The real-only solver reports three zero roots for z³+1"
+source = "Grassmann.jl src/composite.jl:1187-1201"
+notes = "the q=0, r≠0 depressed cubic has one real root; no actual residual check in this branch"
+correct = "reject the all-real request when q=0 and r≠0"
+policy = "skip"
+
+[[defect]]
+id = "dense-null-inverse"
+title = "Dense inverse divides by zero when the reverse product is the zero scalar"
+source = "Grassmann.jl src/algebra.jl:486-512"
+notes = "n=e₁+e₂ in signature +- is a nonzero square-zero element; inv(n) returns non-finite coefficients"
+correct = "return none for a zero denominator in the partial multivector and half inverse"
+policy = "skip"

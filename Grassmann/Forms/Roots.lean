@@ -92,12 +92,16 @@ a cancellation guard. -/
 /-- Julia `quadratic(a₀, a₁, rt)` with a real root discriminant `rt`
 (`composite.jl:1105-1111`), the cancellation-free quadratic formula. -/
 def quadraticR (a0 a1 rt : Float) : Values Float 2 :=
-  if a1 < 0 then Values.ofFn fun i => if i.1 = 0 then 2 * a0 / (-a1 + rt) else (-a1 + rt) / 2
+  -- Factor z(z+a₁) before dividing by the larger root (which can itself be zero).
+  if a0 == 0 && a1.isFinite then
+    Values.ofFn fun i => if (i.1 == 0) == (a1 < 0) then 0 else -a1
+  else if a1 < 0 then Values.ofFn fun i => if i.1 = 0 then 2 * a0 / (-a1 + rt) else (-a1 + rt) / 2
   else Values.ofFn fun i => if i.1 = 0 then (-a1 - rt) / 2 else 2 * a0 / (-a1 - rt)
 
 /-- Julia `quadratic(a₀, a₁, rt)` with a complex `rt`. -/
 def quadraticC (a0 a1 : Float) (rt : Complex Float) : Values (Complex Float) 2 :=
-  if a1 < 0 then
+  if a0 == 0 && a1.isFinite then (quadraticR a0 a1 0).map fun x => ⟨x, 0⟩
+  else if a1 < 0 then
     let s := raddc (-a1) rt
     Values.ofFn fun i => if i.1 = 0 then rdiv (2 * a0) s else cdivr s 2
   else
@@ -234,7 +238,12 @@ def monicrootsreal? {n : Nat} (a : Values Float n) : Option (Except String (Valu
     some (if sq < 0 then .error (dom sq) else .ok (quadraticR (c 0) (c 1) (Float.sqrt sq)))
   | 3 =>
     let (q, r, a23) := cubicQR (c 0) (c 1) (c 2)
-    some (if -q < 0 then .error (dom (-q)) else
+    some (if -q < 0 then .error (dom (-q))
+      else if q == 0 && r != 0 then
+        -- A depressed cubic with q = 0 and r ≠ 0 has only one real root.
+        -- Viète's zero-radius branch is valid only at the triple root q = r = 0.
+        .error "DomainError: cubic has non-real roots"
+      else
       -- Julia evaluates `sqrt(-q*q*q)` (not `sqrt(-(q^3))`) in `monicrootsreal`
       let sq := Float.sqrt (-q)
       let c' := if q < 0 then r / (if q > -1 then Float.sqrt (-q * q * q) else sq * sq * sq) else 0

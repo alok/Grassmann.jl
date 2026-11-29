@@ -126,12 +126,13 @@ variable [Kernels V]
 /-- Julia `inv(m)` (`src/algebra.jl:486-532`, `Multivector.inv?`) with its common case, a
 scalar `(~m) ⟑ m`, on the storage (`vnorm`, `vmap`: no `Values` sized by the type, whose
 `2ⁿ` is a `Nat` power per call); the grade-by-grade fallback through `Multivector.inv?`.
-The same operations as `Multivector.inv?`, so the same values. -/
+As in `Multivector.inv?`, a zero denominator does not produce a successful inverse. -/
 @[specialize V] def invFast? (m : Multivector V Float) : Option (Multivector V Float) :=
   let rm := ~m
   let d := rm * m
   let d0 := getD d.v 0
-  if F64.isapprox d0.abs (vnorm d.v) then some ⟨vmap (· / d0) rm.v⟩
+  if F64.isapprox d0.abs (vnorm d.v) then
+    if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
   else Multivector.inv? m
 
 /-- Julia `inv(m)` as a total function: `NaN` coefficients where Julia throws
@@ -276,7 +277,8 @@ on the storage (see `Multivector.invFast?`); the grade-by-grade fallback through
   let rm := ~s
   let d := s.abs2
   let d0 := getD d.v 0
-  if F64.isapprox d0.abs (vnorm d.v) then some ⟨vmap (· / d0) rm.v⟩
+  if F64.isapprox d0.abs (vnorm d.v) then
+    if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
   else Half.inv? s
 
 /-- Julia `inv(s)` of a spinor as a total function (`NaN` where Julia throws). -/
