@@ -27,11 +27,14 @@ import Tests.Grassmann.Conformal
 import Tests.Grassmann.Projective
 import Tests.Grassmann.Identities
 import Tests.Grassmann.Metric
+import Tests.Grassmann.ExpRegression
 
 open GrassmannTests
 
 /-- Run every Grassmann core suite; returns `(passed, failed)`. -/
 def Tests.Grassmann.run : IO (Nat × Nat) := do
+  let expRegression : IO Tally := pure (ExpRegression.checks.foldl
+    (fun tally (cond, msg) => tally.check cond msg) (default : Tally))
   let suites : List (String × IO Tally) :=
     [ ("grassmann/props", Props.run), ("grassmann/kernel", Kernel.run),
       ("grassmann/golden", Golden.run),
@@ -40,7 +43,7 @@ def Tests.Grassmann.run : IO (Nat × Nat) := do
       ("grassmann/conformal", ConformalSuite.run),
       ("grassmann/projective", ProjectiveSuite.run),
       ("grassmann/identities", Identities.run),
-      ("grassmann/metric", MetricSuite.run) ]
+      ("grassmann/metric", MetricSuite.run), ("grassmann/exp-regression", expRegression) ]
   let mut pass := 0
   let mut fail := 0
   for (name, suite) in suites do

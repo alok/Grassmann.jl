@@ -33,6 +33,11 @@ Julia has two flavours, and both are needed:
   cap `k ≤ 10000`, and the next term is `(term/k) ⟑ b` (each left coefficient
   divided before multiplying).
 
+Dense multivector and spinor exponentials now use a separate scaled Taylor
+sum: the Julia monotonicity guard can discard a non-negligible term, including
+on an ordinary mixed signature (oracle defect `series-stop-nonmonotone`).
+Other series still follow the legacy loop where documented.
+
 Deviations (port-notes §8.3): the generic loops also stop after 10000 terms
 (Julia never terminates on some non-finite inputs); the generated shortcut
 compares `|scalar(b)|` with the norm, so a negative pure scalar takes the
@@ -140,13 +145,45 @@ times an even spinor): `S = t`, `term = t⟑τ/6`, next term `term ⟑ (τ/(k(k-
   seriesLoop add norm (fun term k => sdivτ (k * (k - 1)) term) noCap 2 t term f (norm term) f 5
     seriesFuel
 
-/-- Grassmann's generated `expm1(b)` for `Multivector`/`Spinor` (`C:54-81`) after its
-scalar shortcut: `S = b`, `out = b⟑b/2`, next term `(out/k) ⟑ b` from `k = 3`,
-`norms = (‖b‖, ‖out‖, 0)`, cap `k ≤ 10000`. -/
+/-- Number of halvings for a size estimate to reach ½, with a hard cap. -/
+def expScale (size : Float) (s : Nat) : Nat → Nat
+  | 0 => s
+  | fuel + 1 =>
+    if size ≤ 0.5 then s else expScale (size / 2) (s + 1) fuel
+
+/-- Stop on consecutive small terms relative to the coefficient norm of the sum,
+not on a term failing to decrease. The fuel bounds exceptional inputs. -/
+@[specialize] def expTaylor {X : Type} (add mul : X → X → X)
+    (sdiv : X → Float → X) (norm : X → Float)
+    (c S term : X) (k small : Nat) : Nat → X
+  | 0 => S
+  | fuel + 1 =>
+    let S := add S term
+    let small := if norm term ≤ 2.8e-17 * norm S then small + 1 else 0
+    if small ≥ 2 then S
+    else expTaylor add mul sdiv norm c S (mul (sdiv term (natF k)) c) (k + 1) small fuel
+
+/-- Undo the initial halvings in `expm1` form, without subtracting 1 from a
+near-unit result: `expm1(2c) = 2·expm1(c) + expm1(c)²`. -/
+@[specialize] def expm1Double {X : Type} (add mul : X → X → X) (u : X) : Nat → X
+  | 0 => u
+  | s + 1 => expm1Double add mul (add (add u u) (mul u u)) s
+
+/-- Dense exponential series with the size estimate used by the Gram-matrix
+route. Keep the legacy behavior for non-finite estimates, outside the finite
+numerical use case for which this series is intended. -/
 @[specialize] def expm1Generated (b : X) : X :=
-  let out := sdiv (mul b b) f2
-  seriesLoop add norm (fun out k => mul (sdiv out (natF k)) b) seriesCap 1 b out (norm b) (norm out)
-    f0 3 seriesFuel
+  let b2 := mul b b
+  let size := max (norm b) (Float.sqrt (norm b2))
+  if !size.isFinite then
+    let out := sdiv b2 f2
+    seriesLoop add norm (fun out k => mul (sdiv out (natF k)) b) seriesCap 1 b out
+      (norm b) (norm out) f0 3 seriesFuel
+  else
+    let s := expScale size 0 64
+    let c := if s == 0 then b else sdiv b (2 ^ s.toFloat)
+    let c2 := if s == 0 then b2 else mul c c
+    expm1Double add mul (expTaylor add mul sdiv norm c c (sdiv c2 f2) 3 0 400) s
 
 /-- The sum of Grassmann's generated `cosh(b)` (`C:483-513`) from `τ = b⟑b`: `S = τ/2`,
 `out = τ⟑τ/24`, next term `(out/(k(k-1))) ⟑ τ` from `k = 6` (step 2),

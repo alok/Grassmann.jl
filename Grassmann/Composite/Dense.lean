@@ -9,7 +9,8 @@ inside them (`Values Float n` storage, the space's `Kernels` for products):
 * `exp t`: the closed form `e^s(cos θ + m·sin θ/θ)` (or `cosh`/`sinh`, or
   `e^s(1 + m)` when the square is null) whenever `m = t - s` squares to a scalar
   (Julia's approximate `isscalar`), otherwise `1 + expm1(t)`;
-* `expm1`, `cosh`, `sinh`: Julia's *generated* series (`Composite.Series`);
+* `expm1`: scaled Taylor series, avoiding Julia's premature stop
+  (`series-stop-nonmonotone`); `cosh` and `sinh` retain their generated series;
 * `log t = qlog((t-1)/(t+1))`, `log1p t = qlog(t/(t+2))` with right division
   `a ⟑ inv(b)`: Julia throws `inv(m) is undefined` when `(~m)⟑m` is neither a scalar
   nor a single grade; the results are then `NaN` vectors (`log?` returns `none`);
