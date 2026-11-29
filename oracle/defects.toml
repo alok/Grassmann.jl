@@ -830,3 +830,11 @@ source = "Grassmann.jl src/algebra.jl:486-512"
 notes = "For 1+2^-14 e₁ in a positive-signature line the reported inverse leaves a vector residual larger than 1e-4"
 correct = "compare the off-scalar coefficients directly; use the general metric linear solver if needed"
 policy = "skip"
+
+[[defect]]
+id = "dense-scalar-log-series-cap"
+title = "The dense logarithm of a small positive pure scalar converges too slowly for the series cap"
+source = "Grassmann.jl src/composite.jl:303-321,369"
+notes = "oracle/probes/dense_scalar_log.jl: log(2^-40) returns about -10.48050318 instead of -27.72588722"
+correct = "dispatch positive finite pure scalars to the scalar log, testing coefficient zero exactly"
+policy = "skip"

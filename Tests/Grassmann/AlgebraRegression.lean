@@ -36,6 +36,37 @@ private def rejects {n : Nat} (a : Values Float n) : Bool :=
   | some (.error _) => true
   | _ => false
 
+set_option maxHeartbeats 400000 in
+private def logarithmChecks : Array (Bool × String) :=
+  let pureLogs : List (Float × Float) :=
+    [(1, 0), (0.5, -0.6931471805599453), (9.094947017729282e-13, -27.725887222397812),
+      (1099511627776, 27.725887222397812)]
+  let pureLogChecks := pureLogs.toArray.map fun (x, expected) =>
+    let a : Multivector (S!"+-+") Float := Multivector.ofFn fun i => if i.val == 0 then x else 0
+    let close := fun (values : List Float) =>
+      match values with
+      | y :: ys => (y-expected).abs < 1e-12 && ys.all (· == 0)
+      | [] => false
+    (close a.log.v.toList && ((a.half false).logSeries?.map (fun s => close s.v.toList)).getD false,
+      s!"pure logarithm agrees with scalar reference at log(x) = {expected}")
+  let logMixed : Multivector (S!"++") Float := Multivector.ofList [1,0,0,0.00000001]
+  let mixedLog := logMixed.log
+  let mixedSpinLog : Option (Half (S!"++") false Float) := (logMixed.half false).logSeries?
+  let logMinusOne : Multivector (S!"++") Float := Multivector.ofList [-1,0,0,0]
+  let keepsSpinBivector : Bool :=
+    match mixedSpinLog with
+    | some spin =>
+      match spin.v.toList with
+      | [_, b] => decide ((b - (1e-8 : Float)).abs < (1e-15 : Float))
+      | _ => false
+    | none => false
+  pureLogChecks ++ #[
+    ((mixedLog.coeff 3 - 1e-8).abs < 1e-15 && keepsSpinBivector,
+      "logarithm retains tiny nonzero bivector at x near one"),
+    (logMinusOne.log?.isNone && (logMinusOne.half false).logSeries?.isNone,
+      "logarithm keeps generic inverse failure at minus one")]
+
+
 def checks : Array (Bool × String) := Id.run do
   let zeros := values #[0,0]
   let realZero := match Roots.monicroots? zeros with
@@ -69,7 +100,7 @@ def checks : Array (Bool × String) := Id.run do
   let hasGoodSolve := match invMetricLinear? (Gram.ofSpace (S!"+")) m with
     | none => false
     | some v => unitResidual (m*v) && unitResidual (v*m)
-  return #[
+  return logarithmChecks ++ #[
     (generalShift, "translated cubic keeps three distinct roots (general)"),
     (allReal shifted closeRoots, "translated cubic keeps three distinct roots (real)"),
     (complexShift, "translated cubic keeps three distinct roots (complex)"),

@@ -59,3 +59,26 @@ The Lean regression file checks all three root APIs, a true translated
 triple as a control, and the mixed-grade inverse with both inverse APIs.
 The [Julia probe](../oracle/probes/shifted_cubic_and_mixed_inverse.jl)
 reproduces the old behavior.
+
+## A dense logarithm can stop with more than 17 units of error
+
+Embed the positive scalar `2^-40` as an eight-coefficient multivector in
+signature `+-+`, or a four-coefficient even spinor in that signature.
+Both forms in native Julia v0.8.47 return `-10.480503180916056`; both
+Lean series returned the same to six decimal places. The reference is `-40 log(2) = -27.725887222397812`.
+The Julia controls at 1 and 1/2 give 0 and -0.6931471795482411, respectively.
+
+This is not merely rounding error: the Möbius transform `w=(x-1)/(x+1)`
+has `|w|<1`, so the finite odd-power sum through denominator 9999 has
+magnitude at most `2 Σ_{j=0}^{4999} 1/(2j+1) ≤ 2+log(9999) < 11.211`
+by an integral comparison. Raising floating-point precision alone would
+not repair this example.
+
+Run `julia --project oracle/probes/dense_scalar_log.jl` with the pinned
+upstream Julia package (the probe asserts the bad value, not the fix).
+The Lean regression verifies both static representations: 1, 1/2, and
+the reciprocal pair `2^(-40)` and `2^40`. It also checks a small
+nonzero bivector stays on the generic path, and that the inverse failure
+at -1 is preserved. The patch changes only the static logarithm entry
+points on positive finite pure scalars. It does not fix convergence for
+general multivectors, the dynamic API, or `log1p`.

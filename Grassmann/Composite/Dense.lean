@@ -11,7 +11,8 @@ inside them (`Values Float n` storage, the space's `Kernels` for products):
   (Julia's approximate `isscalar`), otherwise `1 + expm1(t)`;
 * `expm1`: scaled Taylor series, avoiding Julia's premature stop
   (`series-stop-nonmonotone`); `cosh` and `sinh` retain their generated series;
-* `log t = qlog((t-1)/(t+1))`, `log1p t = qlog(t/(t+2))` with right division
+* `log t` uses scalar `log` for positive finite pure scalars; otherwise it uses
+  `qlog((t-1)/(t+1))`. `log1p t = qlog(t/(t+2))` uses the same right division
   `a ⟑ inv(b)`: Julia throws `inv(m) is undefined` when `(~m)⟑m` is neither a scalar
   nor a single grade; the results are then `NaN` vectors (`log?` returns `none`);
 * `sqrt`, `cbrt`: `isscalar(t) ? qrt(scalar(t)) : exp(log(t)/n)`.
@@ -84,6 +85,12 @@ allocation); otherwise the space's projecting kernel. -/
 /-- `x` with coefficient `0` replaced by `a` (the scalar slot of a spinor or multivector). -/
 @[inline] def setFirst {n : Nat} (x : Values Float n) (a : Float) : Values Float n :=
   if h : 0 < n then x.set ⟨0, h⟩ a else x
+
+/-- Check scalar storage without losing tiny off-scalar coefficients to underflow or cancellation. -/
+def hasZeroTail (a : FloatArray) : Bool := Id.run do
+  for i in [1:a.size] do
+    if a.get! i != 0 then return false
+  return true
 
 end Composite
 
@@ -191,10 +198,15 @@ else `1 + τ/2 + τ²/4! + …` with `τ = b⟑b`. -/
 @[inline] def qlog (w : Multivector V Float) : Multivector V Float :=
   qlogWith addF (· * ·) sdivF smulF fnorm w
 
-/-- Julia `log(t) = qlog((t - 1)/(t + 1))` (`src/composite.jl:369`), or `none` where Julia
-throws (`inv(t + 1)` undefined). -/
+/-- Positive finite pure scalars use the scalar logarithm: the generic Julia
+`qlog((t - 1)/(t + 1))` can hit its series cap far from the answer. Off-scalar
+coefficients must be exactly zero; an approximate norm comparison can hide them.
+The existing generic path and its inverse failure behavior are unchanged. -/
 @[specialize V] def log? (t : Multivector V Float) : Option (Multivector V Float) :=
-  (addScalar f1 t).invFast?.map fun i => qlog (addScalar (-f1) t * i)
+  let x := t.scalarValue
+  if x > 0 && x.isFinite && Composite.hasZeroTail t.v.data then
+    some (mvScalar x.log)
+  else (addScalar f1 t).invFast?.map fun i => qlog (addScalar (-f1) t * i)
 
 /-- Julia `log(t::Multivector)`; `NaN` coefficients where Julia throws. -/
 @[inline] def log (t : Multivector V Float) : Multivector V Float := (log? t).getD nan
@@ -349,10 +361,13 @@ taken without the kernel product (Julia's numeric `isscalar` test holds there). 
 @[inline] def qlog (w : Half V false Float) : Half V false Float :=
   qlogWith addF smul' sdiv (fun k s => ⟨vmap (k * ·) s.v⟩) fnorm w
 
-/-- Julia's generic `log(t) = qlog((t - 1)/(t + 1))` on a spinor (`src/composite.jl:369`),
-or `none` where Julia throws. -/
+/-- Spinor logarithm: use the scalar logarithm for positive finite pure scalars,
+and retain Julia's generic series otherwise (including its inverse failure). -/
 @[specialize V] def logSeries? (t : Half V false Float) : Option (Half V false Float) :=
-  (addScalar f1 t).invFast?.map fun i => qlog (smul' (addScalar (-f1) t) i)
+  let x := t.scalarValue
+  if x > 0 && x.isFinite && Composite.hasZeroTail t.v.data then
+    some (scalarF x.log)
+  else (addScalar f1 t).invFast?.map fun i => qlog (smul' (addScalar (-f1) t) i)
 
 /-- Julia's generic `log1p(t) = qlog(t/(t + 2))` on a spinor, or `none`. -/
 @[specialize V] def log1pSeries? (t : Half V false Float) : Option (Half V false Float) :=
