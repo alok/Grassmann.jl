@@ -92,6 +92,23 @@ coefficients themselves, not the difference of two almost equal norms. -/
     if i.val == 0 then sum else sum + JNorm.abs2 x) 0)
   scale.isFinite && off.isFinite && off ≤ F64.rtoldefault * scale
 
+/-- Return the only nonzero coefficient when its squared magnitude underflows or
+overflows. Restrict normalization to one coefficient so it cannot erase a
+smaller term in a mixed multivector. -/
+def singleExtremeScale {n : Nat} [JNorm α] (v : Values α n) : Option α :=
+  let (count, candidate) := v.foldlIdx (fun (count, candidate) _ x =>
+    if Coeff.isZero x then (count, candidate) else (count + 1, x)) ((0 : Nat), (Coeff.zero : α))
+  let q := JNorm.abs2 candidate
+  let a := JNorm.norm candidate
+  if count == 1 && a != 0 && a.isFinite && (q == 0 || !q.isFinite) then some candidate
+  else none
+
+/-- Require an exactly scalar normalized reverse product. A truly null blade
+still has no inverse at unit scale. -/
+def exactNonzeroScalar {n : Nat} [JNorm α] (v : Values α n) (a : α) : Bool :=
+  !Coeff.isZero a && (JNorm.norm a).isFinite &&
+    v.foldlIdx (fun ok i x => ok && (i.val == 0 || Coeff.isZero x)) true
+
 namespace Half
 
 /-- Julia `abs2(t) = (~t) ⟑ t` for a half: a spinor. -/
@@ -103,7 +120,19 @@ def inv? [Div α] [JNorm α] (h : Half V p α) : Option (Half V p α) :=
   let rm := ~h
   let d := h.abs2
   let d0 := getD d.v 0
-  if scalarInverseCandidate d.v d0 then
+  let scaled := if Coeff.isZero d0 || !(JNorm.norm d0).isFinite then
+    (singleExtremeScale h.v).bind fun x =>
+      let u := h / x
+      let d' := u.abs2
+      let a := getD d'.v 0
+      if exactNonzeroScalar d'.v a then
+        let r := ((~u) / a) / x
+        if r.v.foldlIdx (fun ok _ c => ok && (JNorm.norm c).isFinite) true &&
+            !r.v.foldlIdx (fun zero _ c => zero && Coeff.isZero c) true then some r else none
+      else none
+  else none
+  if scaled.isSome then scaled
+  else if scalarInverseCandidate d.v d0 then
     if Coeff.isZero d0 then none else some (rm / d0)
   else
     let fd := d.v.norm
@@ -131,7 +160,20 @@ the selected denominator is zero or Julia rejects the grade. -/
 def inv? [Div α] [JNorm α] (m : Multivector V α) : Option (Multivector V α) :=
   let rm := ~m
   let d := rm * m
-  if scalarInverseCandidate d.v d.scalarValue then
+  let d0 := d.scalarValue
+  let scaled := if Coeff.isZero d0 || !(JNorm.norm d0).isFinite then
+    (singleExtremeScale m.v).bind fun x =>
+      let u := m / x
+      let d' := (~u) * u
+      let a := d'.scalarValue
+      if exactNonzeroScalar d'.v a then
+        let r := ((~u) / a) / x
+        if r.v.foldlIdx (fun ok _ c => ok && (JNorm.norm c).isFinite) true &&
+            !r.v.foldlIdx (fun zero _ c => zero && Coeff.isZero c) true then some r else none
+      else none
+  else none
+  if scaled.isSome then scaled
+  else if scalarInverseCandidate d.v d0 then
     if Coeff.isZero d.scalarValue then none else some (rm / d.scalarValue)
   else
     let fd := d.v.norm

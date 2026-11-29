@@ -108,10 +108,29 @@ def quadraticC (a0 a1 : Float) (rt : Complex Float) : Values (Complex Float) 2 :
     let s : Complex Float := ⟨-a1 - rt.re, -rt.im⟩
     Values.ofFn fun i => if i.1 = 0 then cdivr s 2 else rdiv (2 * a0) s
 
+/-- Repair overflow in the ordinary discriminant for finite coefficients only.
+As (s = 2^{512}), `(a1 / 2 / s)^2` stays finite even at the largest Float64.
+This fallback does not promise correct rounding near repeated roots. -/
+def quadraticScaled (a0 a1 : Float) : Spectrum 2 :=
+  let s := Float.ofBits 0x5ff0000000000000 -- 2^512
+  let h := a1 / 2
+  let t := h / s
+  let ds := t * t - (a0 / s) / s
+  let radius := Float.sqrt ds.abs * s
+  if ds < 0 then
+    .complex (Values.ofFn fun i => ⟨-h, if i.val == 0 then -radius else radius⟩)
+  else if a0 == 0 then
+    .real (quadraticR a0 a1 0)
+  else
+    let large := -h + (if a1 < 0 then radius else -radius)
+    let small := a0 / large
+    .real (Values.ofFn fun i => if (i.val == 0) == (a1 < 0) then small else large)
+
 /-- Julia `monicroots(a₀, a₁)` of `z² + a₁z + a₀` (`composite.jl:1101-1104`). -/
 def quadratic (a0 a1 : Float) : Spectrum 2 :=
   let sq := a1 * a1 - 4 * a0
-  if sq < 0 then .complex (quadraticC a0 a1 (ComplexF64.sqrt ⟨sq, 0⟩))
+  if !sq.isFinite && a0.isFinite && a1.isFinite then quadraticScaled a0 a1
+  else if sq < 0 then .complex (quadraticC a0 a1 (ComplexF64.sqrt ⟨sq, 0⟩))
   else .real (quadraticR a0 a1 (Float.sqrt sq))
 
 /-- The cubic's `(q, r)` of `z³ + a₂z² + a₁z + a₀` and `a₂/3` (`composite.jl:1113-1114`). -/
@@ -239,7 +258,12 @@ def monicrootsreal? {n : Nat} (a : Values Float n) : Option (Except String (Valu
   | 1 => some (.ok (Values.replicate (-c 0)))
   | 2 =>
     let sq := c 1 * c 1 - 4 * c 0
-    some (if sq < 0 then .error (dom sq) else .ok (quadraticR (c 0) (c 1) (Float.sqrt sq)))
+    if !sq.isFinite && (c 0).isFinite && (c 1).isFinite then
+      some (match quadraticScaled (c 0) (c 1) with
+        | .real r => .ok r
+        | .complex _ => .error "DomainError: quadratic has non-real roots")
+    else
+      some (if sq < 0 then .error (dom sq) else .ok (quadraticR (c 0) (c 1) (Float.sqrt sq)))
   | 3 =>
     let (q, r, a23) := cubicQR (c 0) (c 1) (c 2)
     some (if -q < 0 then .error (dom (-q))
@@ -275,7 +299,12 @@ def monicrootscomplex? {n : Nat} (a : Values Float n) : Option (Values (Complex 
   match n with
   | 0 => some (Values.replicate ⟨0, 0⟩)
   | 1 => some (Values.replicate ⟨-c 0, 0⟩)
-  | 2 => some (quadraticC (c 0) (c 1) (ComplexF64.sqrt ⟨c 1 * c 1 - 4 * c 0, 0⟩))
+  | 2 =>
+    let sq := c 1 * c 1 - 4 * c 0
+    if !sq.isFinite && (c 0).isFinite && (c 1).isFinite then
+      some (quadraticScaled (c 0) (c 1)).toComplex
+    else
+      some (quadraticC (c 0) (c 1) (ComplexF64.sqrt ⟨sq, 0⟩))
   | 3 => some (cubic (c 0) (c 1) (c 2) (forceComplex := true)).toComplex
   | 4 =>
     let (q1, q2, p12, p22) := quartic (c 0) (c 1) (c 2) (c 3)

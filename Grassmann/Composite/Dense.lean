@@ -140,7 +140,7 @@ As in `Multivector.inv?`, a zero denominator does not produce a successful inver
   let d0 := getD d.v 0
   let off := Float.sqrt (sumSqFrom d.v.data 1 f0)
   if d0.isFinite && off.isFinite && off ≤ F64.rtoldefault * d0.abs then
-    if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
+    if d0 == 0 then Multivector.inv? m else some ⟨vmap (· / d0) rm.v⟩
   else Multivector.inv? m
 
 /-- Julia `inv(m)` as a total function: `NaN` coefficients where Julia throws
@@ -292,7 +292,7 @@ on the storage (see `Multivector.invFast?`); the grade-by-grade fallback through
   let d0 := getD d.v 0
   let off := Float.sqrt (sumSqFrom d.v.data 1 f0)
   if d0.isFinite && off.isFinite && off ≤ F64.rtoldefault * d0.abs then
-    if d0 == 0 then none else some ⟨vmap (· / d0) rm.v⟩
+    if d0 == 0 then Half.inv? s else some ⟨vmap (· / d0) rm.v⟩
   else Half.inv? s
 
 /-- Julia `inv(s)` of a spinor as a total function (`NaN` where Julia throws). -/

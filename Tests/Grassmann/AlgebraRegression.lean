@@ -67,6 +67,59 @@ private def logarithmChecks : Array (Bool × String) :=
       "logarithm keeps generic inverse failure at minus one")]
 
 
+private def powTwo (e : Int) : Float :=
+  (List.range e.natAbs).foldl (fun x _ => if e < 0 then x / 2 else x * 2) 1
+
+private def scalingChecks : Array (Bool × String) := Id.run do
+  let mut checks := #[]
+  let identity : List Float := [1,0,0,0]
+  for exponent in ([-600, 0, 600] : List Int) do
+    let s := powTwo exponent
+    for k in [1,2,3] do
+      let m : Multivector (S!"+-") Float := Multivector.ofFn fun i =>
+        if i.val == k then s else 0
+      let want : Multivector (S!"+-") Float := Multivector.ofFn fun i =>
+        if i.val == k then (if k == 2 then -1 else 1) / s else 0
+      let good := fun (u : Multivector (S!"+-") Float) =>
+        u.v.toList == want.v.toList && (m*u).v.toList == identity && (u*m).v.toList == identity
+      checks := checks.push (((m.inv?.map good).getD false &&
+        (m.invFast?.map good).getD false), s!"dense inverse of scaled blade {k} at 2^{exponent}")
+      if k == 3 then
+        let spin := m.half false
+        let goodSpin := fun (u : Half (S!"+-") false Float) => good u.toMV
+        checks := checks.push (((spin.inv?.map goodSpin).getD false &&
+          (spin.invFast?.map goodSpin).getD false), s!"spinor inverse at 2^{exponent}")
+  let barelyNonzero : Multivector (S!"+-") Float :=
+    Multivector.ofList [0, Float.ofBits 1, 0, 0]
+  let tinyNull : Multivector (S!"+-") Float :=
+    Multivector.ofList [0, powTwo (-600), powTwo (-600), 0]
+  checks := checks.push ((barelyNonzero.inv?.isNone && barelyNonzero.invFast?.isNone),
+    "still rejects a blade whose formal reciprocal does not fit in Float64")
+  checks := checks.push ((tinyNull.inv?.isNone && tinyNull.invFast?.isNone),
+    "scaled null vector still has no successful inverse")
+  let y := powTwo 511
+  for (a, b, expected) in [(powTwo 1000, -(powTwo 520 + powTwo 480), [powTwo 480,powTwo 520]),
+      (-powTwo 1022, 0, [-y,y]), (powTwo 1022, -powTwo 512, [y,y]), (6, -5, [2,3])] do
+    let v := values #[a,b]
+    let realGeneral := match Roots.monicroots? v with
+      | some (.real r) => r.toList == expected
+      | _ => false
+    let realComplex := match Roots.monicrootscomplex? v with
+      | some r => (r.toList.map (·.re)) == expected && r.toList.all (fun z => z.im == 0)
+      | _ => false
+    checks := checks.push ((realGeneral && allReal v (fun r => r.toList == expected) &&
+      realComplex), "scaled quadratic exact real roots across all three APIs")
+  let v := values #[powTwo 1022,0]
+  let imagGood := fun (r : Values (JuliaBase.Complex Float) 2) =>
+    r.toList.map (·.im) == [-y,y] && r.toList.all (fun z => z.re == 0)
+  let imagGeneral := match Roots.monicroots? v with
+    | some (.complex r) => imagGood r
+    | _ => false
+  return checks.push ((imagGeneral && rejects v &&
+    ((Roots.monicrootscomplex? v).map imagGood).getD false),
+    "scaled quadratic keeps both conjugates and rejects real-only call")
+
+
 def checks : Array (Bool × String) := Id.run do
   let zeros := values #[0,0]
   let realZero := match Roots.monicroots? zeros with
@@ -100,7 +153,7 @@ def checks : Array (Bool × String) := Id.run do
   let hasGoodSolve := match invMetricLinear? (Gram.ofSpace (S!"+")) m with
     | none => false
     | some v => unitResidual (m*v) && unitResidual (v*m)
-  return logarithmChecks ++ #[
+  return logarithmChecks ++ scalingChecks ++ #[
     (generalShift, "translated cubic keeps three distinct roots (general)"),
     (allReal shifted closeRoots, "translated cubic keeps three distinct roots (real)"),
     (complexShift, "translated cubic keeps three distinct roots (complex)"),
